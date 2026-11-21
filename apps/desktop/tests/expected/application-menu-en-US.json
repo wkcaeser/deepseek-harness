@@ -16,6 +16,19 @@
     "type": "separator"
   },
   {
+    "type": "checkbox",
+    "checked": false,
+    "label": "Launch at Login"
+  },
+  {
+    "type": "checkbox",
+    "checked": false,
+    "label": "Start Hidden (Tray Only)"
+  },
+  {
+    "type": "separator"
+  },
+  {
     "role": "toggleDevTools",
     "label": "Developer tools"
   },

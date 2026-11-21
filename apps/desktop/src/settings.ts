@@ -1,9 +1,7 @@
-/**
- * Local Electron shell settings, loaded once per process independently of the Host.
- * Ownership: .agents/notes/implemented/architecture/2026-10-08-desktop-shell-configuration.md.
- */
+/** Startup policy for optional Electron shell preferences, independent of the Host. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DesktopSettingsFile, type DesktopUpdatePreferences } from './settings-file.ts'
 
 /** Launch behaviour of the shell itself: login-item registration and whether that launch raises a window. */
 export interface DesktopStartupSettings {
@@ -15,9 +13,7 @@ export interface DesktopStartupSettings {
 
 /** Resolved shell preferences; absent fields use the defaults without rewriting existing files. */
 export interface DesktopSettings {
-  readonly updates: {
-    readonly allowTestAuthPopupWindow: boolean
-  }
+  readonly updates: Pick<DesktopUpdatePreferences, 'allowTestAuthPopupWindow'>
   readonly startup: DesktopStartupSettings
 }
 
@@ -25,59 +21,51 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/**
- * Read shell settings, creating the default document exclusively when missing.
- * @param userData - Electron's userData directory, independent of DSH_HOME.
- * @returns Validated settings, or defaults when reading, creating or validating fails; changes require a restart.
- */
-export function readDesktopSettings(userData: string): DesktopSettings {
-  const directory = join(userData, 'desktop')
-  const path = join(directory, 'settings.json')
-  const defaults: DesktopSettings = {
-    updates: { allowTestAuthPopupWindow: false },
-    startup: { launchAtLogin: false, startSilently: false },
-  }
-  try {
-    let raw: string
-    try { raw = readFileSync(path, 'utf8') } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      mkdirSync(directory, { recursive: true, mode: 0o700 })
-      try { writeFileSync(path, `${JSON.stringify(defaults, null, 2)}\n`, { flag: 'wx', mode: 0o600 }) } catch (error) {
-        // An existing document belongs to the user, including one created during initialization.
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      }
-      raw = readFileSync(path, 'utf8')
-    }
-    const value: unknown = JSON.parse(raw)
-    if (!record(value) || (value.updates !== undefined && !record(value.updates))
-      || (value.startup !== undefined && !record(value.startup))) {
-      throw new Error('expected a JSON object with optional updates and startup objects')
-    }
-    const allow = value.updates?.allowTestAuthPopupWindow
-    if (allow !== undefined && typeof allow !== 'boolean') {
-      throw new Error('updates.allowTestAuthPopupWindow must be true or false')
-    }
-    const launchAtLogin = value.startup?.launchAtLogin
-    const startSilently = value.startup?.startSilently
-    if (launchAtLogin !== undefined && typeof launchAtLogin !== 'boolean') {
-      throw new Error('startup.launchAtLogin must be true or false')
-    }
-    if (startSilently !== undefined && typeof startSilently !== 'boolean') {
-      throw new Error('startup.startSilently must be true or false')
-    }
-    return {
-      updates: { allowTestAuthPopupWindow: allow ?? false },
-      startup: { launchAtLogin: launchAtLogin ?? false, startSilently: startSilently ?? false },
-    }
-  } catch (error) {
-    try {
-      console.warn(`desktop settings: ${path}: using defaults because settings could not be loaded`, error)
-    } catch (_logError) {
-      // Diagnostic output is best effort; its failure must not make optional settings fatal.
-      // TODO: Persist settings diagnostics when console output is unavailable, without blocking startup.
-    }
+/** Resolve startup fields independently so an invalid popup or channel setting cannot disable them. */
+function readDesktopStartupSettings(document: unknown, path: string): DesktopStartupSettings {
+  const defaults: DesktopStartupSettings = { launchAtLogin: false, startSilently: false }
+  if (!record(document) || document.startup === undefined) return defaults
+  if (!record(document.startup)) {
+    warnDesktopSettings(path, new Error('startup must be an object'))
     return defaults
   }
+  const launchAtLogin = document.startup.launchAtLogin
+  const startSilently = document.startup.startSilently
+  if (launchAtLogin !== undefined && typeof launchAtLogin !== 'boolean') {
+    warnDesktopSettings(path, new Error('startup.launchAtLogin must be true or false'))
+    return defaults
+  }
+  if (startSilently !== undefined && typeof startSilently !== 'boolean') {
+    warnDesktopSettings(path, new Error('startup.startSilently must be true or false'))
+    return defaults
+  }
+  return { launchAtLogin: launchAtLogin ?? false, startSilently: startSilently ?? false }
+}
+
+function warnDesktopSettings(path: string, error: Error): void {
+  try {
+    console.warn(`desktop settings: ${path}: using defaults because settings could not be loaded`, error)
+  } catch (_logError) {
+    // Optional shell settings must not become fatal because diagnostic output is unavailable.
+  }
+}
+
+/**
+ * Initialize the shared document explicitly at startup, then resolve popup and startup preferences.
+ * @param userData - Electron userData, independent of DSH_HOME.
+ * @returns Validated shell preferences, using defaults with a diagnostic on failure; changes require restart.
+ */
+export async function readDesktopSettings(userData: string): Promise<DesktopSettings> {
+  const file = new DesktopSettingsFile(userData)
+  const result = await file.initialize()
+  const startup = readDesktopStartupSettings(result.kind === 'ready' ? result.document : undefined, file.path)
+  const preference = result.kind === 'ready' ? result.fields.allowTestAuthPopupWindow : undefined
+  if (preference?.kind === 'valid') {
+    return { updates: { allowTestAuthPopupWindow: preference.value }, startup }
+  }
+  const error = result.kind === 'error' ? result.error : preference?.kind === 'invalid' ? preference.error : undefined
+  if (error) warnDesktopSettings(file.path, error)
+  return { updates: { allowTestAuthPopupWindow: false }, startup }
 }
 
 /**

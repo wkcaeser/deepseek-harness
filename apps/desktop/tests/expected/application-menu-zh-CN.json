@@ -16,6 +16,19 @@
     "type": "separator"
   },
   {
+    "type": "checkbox",
+    "checked": false,
+    "label": "开机时启动"
+  },
+  {
+    "type": "checkbox",
+    "checked": false,
+    "label": "静默启动（仅托盘）"
+  },
+  {
+    "type": "separator"
+  },
+  {
     "role": "toggleDevTools",
     "label": "开发者工具"
   },
