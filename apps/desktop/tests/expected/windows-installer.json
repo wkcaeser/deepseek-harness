@@ -9,6 +9,7 @@
     "welcome-presented-on-first-show",
     "successful-install-paints-100-before-finish",
     "complete-installation-accepted-with-foreign-registration",
+    "completion-close-exits-without-launch",
     "locked-directory-shows-error-and-copy-control-and-preserves-installation",
     "registered-directory-with-trailing-separators",
     "registered-directory-and-checked-launch",
