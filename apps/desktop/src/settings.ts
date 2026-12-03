@@ -1,7 +1,7 @@
 /** Startup policy for optional Electron shell preferences, independent of the Host. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DesktopSettingsFile, type DesktopUpdatePreferences } from './settings-file.ts'
+import { DESKTOP_SETTINGS_VERSION, DesktopSettingsFile, type DesktopUpdatePreferences } from './settings-file.ts'
 
 /** Launch behaviour of the shell itself: login-item registration and whether that launch raises a window. */
 export interface DesktopStartupSettings {
@@ -84,6 +84,7 @@ export function writeDesktopStartupSettings(userData: string, startup: DesktopSt
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   // Unknown keys survive: the document belongs to the user and may hold fields this build ignores.
+  if (document.version === undefined) document.version = DESKTOP_SETTINGS_VERSION
   document.startup = { ...(record(document.startup) ? document.startup : {}), ...startup }
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   writeFileSync(path, `${JSON.stringify(document, null, 2)}\n`, { mode: 0o600 })

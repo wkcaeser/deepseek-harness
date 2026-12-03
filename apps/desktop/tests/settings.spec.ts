@@ -19,7 +19,7 @@ function fixture() {
   return { userData, path: join(directory, 'settings.json') }
 }
 
-it('creates a discoverable default file on first launch without touching other preferences', async () => {
+it('creates a discoverable version 1 default file on first launch without touching other preferences', async () => {
   const { userData, path } = fixture()
   rmSync(join(userData, 'desktop'), { recursive: true })
   writeFileSync(join(userData, 'keybindings.json'), 'existing shortcuts\n')
@@ -27,41 +27,58 @@ it('creates a discoverable default file on first launch without touching other p
     updates: { allowTestAuthPopupWindow: false },
     startup: { launchAtLogin: false, startSilently: false },
   })
-  expect(readFileSync(path, 'utf8')).toBe('{\n  "updates": {\n    "allowTestAuthPopupWindow": false\n  }\n}\n')
+  expect(readFileSync(path, 'utf8')).toBe('{\n  "version": "1",\n  "updates": {\n    "allowTestAuthPopupWindow": false\n  }\n}\n')
   expect(readFileSync(join(userData, 'keybindings.json'), 'utf8')).toBe('existing shortcuts\n')
 })
 
-it.each(['{}', '{"updates": {}}', '{"other": 1, "updates": {"other": true}}'])('defaults an older document without rewriting it: %s', async (raw) => {
+it('migrates unversioned documents to version 1 and resets legacy nightly preferences to stable', async () => {
   const { userData, path } = fixture()
-  writeFileSync(path, raw)
+  writeFileSync(path, '{"other":1,"updates":{"other":true,"channel":"nightly"},"startup":{"launchAtLogin":true,"startSilently":true}}')
   expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(false)
-  expect(readFileSync(path, 'utf8')).toBe(raw)
+  expect((await readDesktopSettings(userData)).startup).toEqual({ launchAtLogin: true, startSilently: true })
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+    version: '1',
+    other: 1,
+    updates: { other: true, channel: 'stable' },
+    startup: { launchAtLogin: true, startSilently: true },
+  })
 })
 
-it('loads explicit opt-in and opt-out on the next read without changing an earlier process snapshot', async () => {
+it('loads explicit opt-in and opt-out on version 1 documents without rewriting them or changing an earlier snapshot', async () => {
   const { userData, path } = fixture()
   for (const allow of [true, false]) {
-    const raw = JSON.stringify({ updates: { allowTestAuthPopupWindow: allow }, custom: 'preserve' })
+    const raw = JSON.stringify({ version: '1', updates: { allowTestAuthPopupWindow: allow }, custom: 'preserve' })
     writeFileSync(path, raw)
     expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(allow)
     expect(readFileSync(path, 'utf8')).toBe(raw)
   }
   const previous = await readDesktopSettings(userData)
-  writeFileSync(path, '{"updates":{"allowTestAuthPopupWindow":true}}')
+  writeFileSync(path, '{"version":"1","updates":{"allowTestAuthPopupWindow":true}}')
   expect(previous.updates.allowTestAuthPopupWindow).toBe(false)
   expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(true)
 })
 
-it.each(['', '{', 'null', '[]', '{"updates":null}', '{"updates":[]}',
+it.each([
+  '', '{', 'null', '[]', '{"updates":null}', '{"updates":[]}', '{"version":"2"}', '{"version":1}',
   '{"updates":{"allowTestAuthPopupWindow":"false"}}', '{"updates":{"allowTestAuthPopupWindow":1}}',
   '{"updates":{"allowTestAuthPopupWindow":null}}',
-  '{"startup":null}', '{"startup":[]}',
-  '{"startup":{"launchAtLogin":"false"}}', '{"startup":{"startSilently":1}}'])('reports invalid settings with their path and preserves the original: %s', async (raw) => {
+])('reports invalid settings with their path and preserves the original: %s', async (raw) => {
   const { userData, path } = fixture()
   writeFileSync(path, raw)
   expect((await readDesktopSettings(userData)).updates.allowTestAuthPopupWindow).toBe(false)
   expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(path), expect.any(Error))
   expect(readFileSync(path, 'utf8')).toBe(raw)
+})
+
+it.each([
+  '{"startup":null}', '{"startup":[]}',
+  '{"startup":{"launchAtLogin":"false"}}', '{"startup":{"startSilently":1}}',
+])('defaults and preserves an invalid startup section while migrating the document: %s', async (raw) => {
+  const { userData, path } = fixture()
+  writeFileSync(path, raw)
+  expect((await readDesktopSettings(userData)).startup).toEqual({ launchAtLogin: false, startSilently: false })
+  expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(path), expect.any(Error))
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ ...JSON.parse(raw), version: '1' })
 })
 
 it('reports filesystem errors instead of replacing unreadable settings', async () => {
@@ -93,6 +110,7 @@ it('stores startup preferences while leaving unrelated fields of the document al
   writeFileSync(path, '{"updates":{"allowTestAuthPopupWindow":true},"custom":"keep"}')
   writeDesktopStartupSettings(userData, { launchAtLogin: true, startSilently: true })
   expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+    version: '1',
     updates: { allowTestAuthPopupWindow: true },
     custom: 'keep',
     startup: { launchAtLogin: true, startSilently: true },
