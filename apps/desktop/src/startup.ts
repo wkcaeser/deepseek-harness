@@ -16,7 +16,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { app } from 'electron'
-import { writeDesktopStartupSettings, type DesktopStartupSettings } from './settings.ts'
+import { writeDesktopStartupSettings, type DesktopStartupSettings } from './startup-settings.ts'
 
 /** Command-line marker stored in the login item; the shell reads it back on the next login launch. */
 export const DESKTOP_LOGIN_ITEM_ARG = '--dsh-login-item'

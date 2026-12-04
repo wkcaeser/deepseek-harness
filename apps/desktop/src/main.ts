@@ -62,7 +62,8 @@ import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopP
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
 import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
-import { readDesktopSettings, type DesktopStartupSettings } from './settings.ts'
+import { readDesktopSettings } from './settings.ts'
+import { readDesktopStartupSettings, type DesktopStartupSettings } from './startup-settings.ts'
 import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.ts'
 import {
   describeDesktopLaunchSignals,
@@ -392,7 +393,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
   /** Startup preferences; the menu toggles replace this value and rewrite the document. */
-  let startupSettings: DesktopStartupSettings = desktopSettings.startup
+  let startupSettings: DesktopStartupSettings = readDesktopStartupSettings(app.getPath('userData'))
   /** What this platform can actually honour; the menu offers a preference only when it is here. */
   const startupCapabilities = resolveDesktopStartupCapabilities()
   /** The tray is what a quiet start leaves behind, so only a platform that ships one goes quiet. */

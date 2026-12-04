@@ -314,9 +314,11 @@ Electron 主进程在启动时读取一次 `app.getPath('userData')/desktop/sett
 }
 ```
 
-启动初始化会将有效的无版本文件原地迁移至 `"version": "1"`，移除无版本的 `updates.channelUnlocked` 字段并将无版本的 `"nightly"` 渠道重置为 `"stable"`，但绝不覆盖已带版本的文件、损坏的 JSON、无效文档结构、不支持的 `version` 值或无效字段；缺少 `updates`、`startup` 对象或单个字段时均按 `false` 处理。将鉴权弹窗字段设为 `true` 后完全退出并重启应用，即可允许测试鉴权弹窗。改回 `false` 并重启即可再次禁止。创建、读取或校验失败时使用默认值 `false`，不阻止启动。Desktop 尝试在 Electron 控制台记录包含文件路径的警告；日志不可用也不阻止启动。修正文件并重启后才会应用显式设置。未知字段会保留。安装更新保留此用户数据文件；Windows 卸载按[卸载规则](#windows-uninstall-rules)删除它。
+启动初始化会将有效的无版本文件原地迁移至 `"version": "1"`，移除无版本的 `updates.channelUnlocked` 字段并将无版本的 `"nightly"` 渠道重置为 `"stable"`，但绝不覆盖已带版本的文件、损坏的 JSON、无效文档结构、不支持的 `version` 值或无效字段；缺少 `updates` 对象或单个字段时均按 `false` 处理。将鉴权弹窗字段设为 `true` 后完全退出并重启应用，即可允许测试鉴权弹窗。改回 `false` 并重启即可再次禁止。创建、读取或校验失败时使用默认值 `false`，不阻止启动。Desktop 尝试在 Electron 控制台记录包含文件路径的警告；日志不可用也不阻止启动。修正文件并重启后才会应用显式设置。未知字段会保留。安装更新保留此用户数据文件；Windows 卸载按[卸载规则](#windows-uninstall-rules)删除它。
 
-`startup.launchAtLogin` 把 Desktop 注册到操作系统的登录项，`startup.startSilently` 让登录启动时不弹窗口，只留托盘作为唤回入口。两者默认关闭，且只在平台确实支持时才提供：Electron 仅在 Windows 和 macOS 上写入登录项，而静默启动需要这两个平台才有的托盘。Linux 两个开关都不显示，而不是摆一个系统根本不会响应的开关。切换任一开关会立即写入文件并重写登录项；注册失败只记录日志，不阻止启动。登录启动带有 `--dsh-login-item` 参数（仅 Windows；macOS 13+ 经 `SMAppService` 启动时不带命令行，改用 Electron 的 `wasOpenedAtLogin` 判定），用户主动发起的启动则不带，因此即使开启了 `startSilently`，手动启动仍会正常弹窗。
+壳层启动偏好保存在独立的 `desktop/startup.json`。版本 1 文档包含 `launchAtLogin` 与 `startSilently`，两者默认均为 `false`。该文件不存在时，Desktop 会读取 `settings.json` 中旧版的 `startup` 节；用户切换任一偏好后，只写入独立文件。这样可选壳层启动状态不再依赖更新设置的版本迁移。
+
+`launchAtLogin` 把 Desktop 注册到操作系统的登录项，`startSilently` 让登录启动时不弹窗口，只留托盘作为唤回入口。两者默认关闭，且只在平台确实支持时才提供：Electron 仅在 Windows 和 macOS 上写入登录项，而静默启动需要这两个平台才有的托盘。Linux 两个开关都不显示，而不是摆一个系统根本不会响应的开关。切换任一开关会写入 `startup.json` 并立即重写登录项；注册失败只记录日志，不阻止启动。登录启动带有 `--dsh-login-item` 参数（仅 Windows；macOS 13+ 经 `SMAppService` 启动时不带命令行，改用 Electron 的 `wasOpenedAtLogin` 判定），用户主动发起的启动则不带，因此即使开启了 `startSilently`，手动启动仍会正常弹窗。
 
 在写入 `"version": "1"` 且 `updates.channelUnlocked: true` 之前，除非存在需恢复的配置错误，否则**更新渠道**保持隐藏，且运行时有效更新渠道固定为 `stable`（`x-client-channel-source: default`），不受包内 `dshDesktopUpdateChannel` 或未解锁字段影响。在桌面版**设置 → 通用设置**中连续点击五次**当前版本**会打开风险确认弹窗；确认后主进程通过 IPC 写入 `"version": "1"`、`updates.channel: "nightly"` 与 `updates.channelUnlocked: true`（不依赖 Host 设置服务），立即切换至 `nightly`（`x-client-channel-source: explicit`），并持续显示**更新渠道**（**正式版**对应 `stable`，**开发版**对应 `nightly`），切回 `stable` 后仍保持可见。发布者独立于版本后缀和包内渠道标记为各目标渠道选择版本；正式版渠道也可以提供 alpha 或 RC 版本。外部编辑和删除仅在下次启动读取，不运行文件监听器；鉴权弹窗设置仍须重启生效；UI 写入保留最新有效文件中的其他字段，外部编辑器不得与 UI 保存并发写入。
 

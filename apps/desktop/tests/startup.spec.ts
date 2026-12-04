@@ -10,7 +10,7 @@ import {
   syncDesktopLoginItem,
   updateDesktopStartup,
 } from '../src/startup.ts'
-import type { DesktopStartupSettings } from '../src/settings.ts'
+import type { DesktopStartupSettings } from '../src/startup-settings.ts'
 
 const electron = await vi.hoisted(async () => ({
   getLoginItemSettings: vi.fn(() => ({ openAtLogin: false })),
@@ -96,8 +96,8 @@ it('stores a toggled preference and returns the applied pair even when saving fa
   const directory = userData()
   const next = updateDesktopStartup(directory, { launchAtLogin: false, startSilently: false }, { launchAtLogin: true })
   expect(next).toEqual({ launchAtLogin: true, startSilently: false })
-  expect(JSON.parse(readFileSync(join(directory, 'desktop', 'settings.json'), 'utf8')).startup)
-    .toEqual({ launchAtLogin: true, startSilently: false })
+  expect(JSON.parse(readFileSync(join(directory, 'desktop', 'startup.json'), 'utf8')))
+    .toEqual({ version: '1', launchAtLogin: true, startSilently: false })
   expect(electron.setLoginItemSettings).toHaveBeenCalledWith({
     openAtLogin: true, args: [DESKTOP_LOGIN_ITEM_ARG],
   })
