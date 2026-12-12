@@ -9,19 +9,14 @@ export interface DesktopElectronBuilderConfig {
   readonly directories: {
     readonly output: string
   }
-  readonly files: readonly [
-    ...string[],
-    { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] },
-    { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] },
-  ]
+  readonly files: readonly [...string[], { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] }, { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] }]
   readonly extraMetadata: { readonly dshDesktopAppId: string }
   readonly asarUnpack: readonly string[]
-  readonly extraResources: readonly [
-    { readonly from: string, readonly to: 'runtime' },
-    { readonly from: string, readonly to: 'icon.png' },
-    // Windows ships the multi-size ICO; macOS ships the menu bar template and its Retina double.
-    ...{ readonly from: string, readonly to: 'tray.ico' | 'tray-darwin.png' | 'tray-darwin@2x.png' }[],
-  ]
+  // Windows ships the multi-size ICO; macOS ships the menu bar template and its Retina double.
+  readonly extraResources: readonly {
+    readonly from: string
+    readonly to: 'runtime' | 'icon.png' | 'tray.ico' | 'tray-darwin.png' | 'tray-darwin@2x.png'
+  }[]
   readonly mac: {
     readonly extendInfo: {
       readonly CFBundleLocalizations: readonly string[]
